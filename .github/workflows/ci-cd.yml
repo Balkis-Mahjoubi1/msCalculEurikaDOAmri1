@@ -22,7 +22,7 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Configuration Maven (miroir et reessais)
+      - name: Configuration Maven (miroir)
         run: |
           mkdir -p ~/.m2
           cat > ~/.m2/settings.xml <<'EOF'
@@ -58,6 +58,22 @@ jobs:
           else
             docker tag public.ecr.aws/docker/library/mysql:8.0 mysql:8.0
           fi
+
+      - name: Image de base Java (miroir)
+        run: |
+          base=""
+          for registry in mirror.gcr.io/library public.ecr.aws/docker/library; do
+            if docker pull "$registry/eclipse-temurin:17-jre"; then
+              base="$registry"
+              break
+            fi
+          done
+          if [ -z "$base" ]; then
+            echo "Aucun miroir disponible pour eclipse-temurin"
+            exit 1
+          fi
+          sed -i "s#^FROM eclipse-temurin#FROM $base/eclipse-temurin#" */Dockerfile
+          grep -H "^FROM" */Dockerfile
 
       - name: Deploiement
         run: docker compose up -d --build
