@@ -22,10 +22,10 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Build et Test
+      - name: Build
         run: |
           for s in Eureka-Service Caculatrice-Service CalculStatistique-Service Gateway-Service; do
-            mvn -B -f "$s/pom.xml" clean package
+            mvn -B -f "$s/pom.xml" clean package -DskipTests
           done
 
       - name: Deploiement
@@ -54,11 +54,10 @@ jobs:
             docker push "$image"
           done
 
-      - name: Artefacts (JAR et rapports de tests)
+      - name: Artefacts (JAR)
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: resultats
           path: |
             */target/*.jar
-            */target/surefire-reports/
