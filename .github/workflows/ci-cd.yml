@@ -1,0 +1,81 @@
+name: CI-CD Microservices
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: calculdb1
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build et Test
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/calculdb1
+          SPRING_DATASOURCE_USERNAME: root
+          SPRING_DATASOURCE_PASSWORD: root
+        run: |
+          for s in Eureka-Service Caculatrice-Service CalculStatistique-Service Gateway-Service; do
+            mvn -B -f "$s/pom.xml" clean package
+          done
+
+      - name: Deploiement
+        run: docker compose up -d --build
+
+      - name: Verification
+        run: |
+          for url in \
+            "http://localhost:8181/calculatrice-service/api/calcul/somme?a=10&b=20" \
+            "http://localhost:8181/calculstatistique-service/api/stats/moyenne?a=10&b=20"
+          do
+            curl --fail --retry 30 --retry-delay 5 --retry-all-errors "$url"
+          done
+
+      - name: Logs en cas d'erreur
+        if: failure()
+        run: docker compose logs --tail 100
+
+      - name: Release des images
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          for s in Eureka-Service Caculatrice-Service CalculStatistique-Service Gateway-Service; do
+            image="ghcr.io/$owner/${s,,}:${GITHUB_SHA::7}"
+            docker build -t "$image" "$s"
+            docker push "$image"
+          done
+
+      - name: Artefacts (JAR et rapports de tests)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: resultats
+          path: |
+            */target/*.jar
+            */target/surefire-reports/

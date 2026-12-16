@@ -1,0 +1,94 @@
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: "Root1234!"
+      MYSQL_DATABASE: calculdb1
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - calcul-network
+
+  eureka-server:
+    build:
+      context: ./Eureka-Service
+    container_name: eureka-server
+    restart: unless-stopped
+    ports:
+      - "8761:8761"
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: eureka-server
+    networks:
+      - calcul-network
+
+  calculatrice-service:
+    build:
+      context: ./Caculatrice-Service
+    container_name: calculatrice-service
+    restart: unless-stopped
+    ports:
+      - "8084:8084"
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/calculdb1?createDatabaseIfNotExist=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: "Root1234!"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+    networks:
+      - calcul-network
+
+  calculstatistique-service:
+    build:
+      context: ./CalculStatistique-Service
+    container_name: calculstatistique-service
+    restart: unless-stopped
+    ports:
+      - "8083:8083"
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - calculatrice-service
+    networks:
+      - calcul-network
+
+  gateway-service:
+    build:
+      context: ./Gateway-Service
+    container_name: gateway-service
+    restart: unless-stopped
+    ports:
+      - "8181:8181"
+    environment:
+      EUREKA_SERVER_URL: http://eureka-server:8761/eureka/
+    depends_on:
+      - eureka-server
+      - calculatrice-service
+      - calculstatistique-service
+    networks:
+      - calcul-network
+
+networks:
+  calcul-network:
+    name: calcul-network
+    driver: bridge
+
+volumes:
+  mysql_data:
+    external: true
+    name: 7da5fb7f8e34a59739a8c047d38804a8b2bab3ab140aba4fa0034f3db6d7af79
