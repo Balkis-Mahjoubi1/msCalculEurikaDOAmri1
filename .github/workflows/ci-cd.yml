@@ -28,6 +28,16 @@ jobs:
             mvn -B -f "$s/pom.xml" clean package -DskipTests
           done
 
+      - name: Telechargement MySQL (miroir)
+        run: |
+          docker pull mirror.gcr.io/library/mysql:8.0 \
+            || docker pull public.ecr.aws/docker/library/mysql:8.0
+          if docker image inspect mirror.gcr.io/library/mysql:8.0 > /dev/null 2>&1; then
+            docker tag mirror.gcr.io/library/mysql:8.0 mysql:8.0
+          else
+            docker tag public.ecr.aws/docker/library/mysql:8.0 mysql:8.0
+          fi
+
       - name: Deploiement
         run: docker compose up -d --build
 
