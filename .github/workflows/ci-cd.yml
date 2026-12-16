@@ -92,11 +92,13 @@ jobs:
         run: docker compose logs --tail 100
 
       - name: Release des images
+        continue-on-error: true
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           owner=${GITHUB_REPOSITORY_OWNER,,}
+          repo=${GITHUB_REPOSITORY#*/}
           for s in Eureka-Service Caculatrice-Service CalculStatistique-Service Gateway-Service; do
-            image="ghcr.io/$owner/${s,,}:${GITHUB_SHA::7}"
+            image="ghcr.io/$owner/${repo,,}-${s,,}:${GITHUB_SHA::7}"
             docker build -t "$image" "$s"
             docker push "$image"
           done
