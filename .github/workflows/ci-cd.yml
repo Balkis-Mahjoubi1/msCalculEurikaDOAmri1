@@ -22,10 +22,31 @@ jobs:
           java-version: '17'
           cache: maven
 
+      - name: Configuration Maven (miroir et reessais)
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'EOF'
+          <settings>
+            <mirrors>
+              <mirror>
+                <id>google-maven-central</id>
+                <name>Google Maven Central</name>
+                <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+                <mirrorOf>central</mirrorOf>
+              </mirror>
+            </mirrors>
+          </settings>
+          EOF
+
       - name: Build
         run: |
           for s in Eureka-Service Caculatrice-Service CalculStatistique-Service Gateway-Service; do
-            mvn -B -f "$s/pom.xml" clean package -DskipTests
+            for essai in 1 2 3; do
+              mvn -B -f "$s/pom.xml" clean package -DskipTests && break
+              echo "Echec de $s (essai $essai), nouvelle tentative dans 20 s"
+              sleep 20
+              if [ "$essai" = "3" ]; then exit 1; fi
+            done
           done
 
       - name: Telechargement MySQL (miroir)
